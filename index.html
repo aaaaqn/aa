@@ -8,7 +8,7 @@
         body {
             margin: 0;
             overflow: hidden;
-            background: #1a1c2c; /* 落ち着いたダークネイビー */
+            background: #1a1c2c;
             color: #f4f4f4;
             font-family: 'Helvetica Neue', Arial, sans-serif;
             touch-action: none;
@@ -22,28 +22,53 @@
             letter-spacing: 0.1em;
             font-size: 14px;
             opacity: 0.8;
+            z-index: 10;
         }
-        .msg {
+        .overlay {
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
             text-align: center;
-            pointer-events: none;
+            width: 80%;
+            max-width: 400px;
+            background: rgba(26, 28, 44, 0.9);
+            padding: 40px;
+            border: 1px solid rgba(244, 244, 244, 0.1);
         }
         h1 {
             font-weight: 200;
-            font-size: 48px;
-            margin: 0;
-            letter-spacing: 0.5em;
-            text-indent: 0.5em;
+            font-size: 42px;
+            margin: 0 0 30px 0;
+            letter-spacing: 0.4em;
+            text-indent: 0.4em;
         }
-        p { font-size: 12px; opacity: 0.6; margin-top: 20px; }
-        #timer-display {
-            color: #83eeff;
-            margin-top: 10px;
-            display: none;
+        .howto {
+            text-align: left;
+            font-size: 13px;
+            line-height: 1.8;
+            margin-bottom: 30px;
+            color: #7d8091;
         }
+        .item-desc {
+            display: flex;
+            align-items: center;
+            margin: 10px 0;
+        }
+        .dot {
+            width: 10px; height: 10px; border-radius: 50%; margin-right: 15px;
+        }
+        .ring {
+            width: 10px; height: 10px; border-radius: 50%; border: 2px solid #83eeff; margin-right: 13px;
+        }
+        p.start-btn { 
+            font-size: 12px; 
+            color: #f4f4f4;
+            margin-top: 20px;
+            animation: blink 1.5s infinite;
+        }
+        @keyframes blink { 0% {opacity: 0.2;} 50% {opacity: 1;} 100% {opacity: 0.2;} }
+        #timer-display { color: #83eeff; margin-top: 10px; display: none; }
     </style>
 </head>
 <body>
@@ -54,9 +79,14 @@
     <div id="timer-display">STABLE: <span id="timer-sec">0</span>s</div>
 </div>
 
-<div class="msg" id="start-msg">
+<div class="overlay" id="start-screen">
     <h1>CORE</h1>
-    <p>TOUCH OR CLICK TO START</p>
+    <div class="howto">
+        <div class="item-desc"><div class="dot" style="background:#f4f4f4"></div> <span><b>CORE:</b> あなた自身。スワイプで操作。</span></div>
+        <div class="item-desc"><div class="dot" style="background:#7d8091"></div> <span><b>THREAT:</b> 接触すると失敗。回避せよ。</span></div>
+        <div class="item-desc"><div class="ring"></div> <span><b>STABLE:</b> 5秒間、あらゆる衝撃を無効化。</span></div>
+    </div>
+    <p class="start-btn">TOUCH TO START</p>
 </div>
 
 <canvas id="gameCanvas"></canvas>
@@ -66,7 +96,7 @@
     const ctx = canvas.getContext('2d');
     const scoreElement = document.getElementById('score');
     const bestElement = document.getElementById('best');
-    const startMsg = document.getElementById('start-msg');
+    const startScreen = document.getElementById('start-screen');
     const timerDisplay = document.getElementById('timer-display');
     const secElement = document.getElementById('timer-sec');
 
@@ -92,7 +122,10 @@
     };
     window.addEventListener('mousemove', updatePos);
     window.addEventListener('touchmove', updatePos);
-    window.addEventListener('mousedown', () => { if(!gameActive) startGame(); });
+    
+    // 開始・再開イベント
+    const triggerStart = () => { if(!gameActive) startGame(); };
+    window.addEventListener('mousedown', triggerStart);
     window.addEventListener('touchstart', (e) => { 
         if(!gameActive) startGame(); 
         else updatePos(e);
@@ -105,7 +138,7 @@
         items = [];
         invincibleTime = 0;
         player.isInvincible = false;
-        startMsg.style.display = 'none';
+        startScreen.style.display = 'none';
         animate();
     }
 
@@ -119,7 +152,7 @@
             else { this.x = canvas.width + 20; this.y = Math.random() * canvas.height; }
 
             this.radius = Math.random() * 4 + 2;
-            const speed = 1.5 + (score / 800);
+            const speed = 1.8 + (score / 700);
             const angle = Math.atan2(player.y - this.y, player.x - this.x);
             this.vx = Math.cos(angle) * speed * (0.8 + Math.random() * 0.5);
             this.vy = Math.sin(angle) * speed * (0.8 + Math.random() * 0.5);
@@ -137,7 +170,7 @@
         draw() {
             ctx.beginPath();
             ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-            ctx.fillStyle = '#7d8091'; // 落ち着いたグレー
+            ctx.fillStyle = '#7d8091';
             ctx.fill();
         }
     }
@@ -176,8 +209,8 @@
             localStorage.setItem('core_best', highScore);
             bestElement.innerText = highScore;
         }
-        startMsg.style.display = 'block';
-        startMsg.innerHTML = `<h1>FAIL</h1><p>SCORE ${Math.floor(score)}<br>RETRY</p>`;
+        startScreen.style.display = 'block';
+        startScreen.innerHTML = `<h1>FAIL</h1><div class="howto" style="text-align:center">SCORE: ${Math.floor(score)}</div><p class="start-btn">RETRY</p>`;
         timerDisplay.style.display = 'none';
     }
 
@@ -195,9 +228,8 @@
             }
         }
 
-        // プレイヤーの動き（慣性を少し持たせる）
-        player.x += (targetPos.x - player.x) * 0.12;
-        player.y += (targetPos.y - player.y) * 0.12;
+        player.x += (targetPos.x - player.x) * 0.15;
+        player.y += (targetPos.y - player.y) * 0.15;
         
         ctx.beginPath();
         ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
@@ -208,8 +240,7 @@
         }
         ctx.fill();
 
-        // 敵とアイテムの更新
-        if (particles.length < 20 + (score / 200)) particles.push(new Particle());
+        if (particles.length < 20 + (score / 150)) particles.push(new Particle());
         particles.forEach(p => { p.update(); p.draw(); });
 
         if (Math.random() < 0.003 && items.length < 1) items.push(new Item());
