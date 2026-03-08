@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>CORE</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #1a1c2c; /* 落ち着いたダークネイビー */
+            color: #f4f4f4;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            touch-action: none;
+        }
+        canvas { display: block; }
+        #ui {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            pointer-events: none;
+            letter-spacing: 0.1em;
+            font-size: 14px;
+            opacity: 0.8;
+        }
+        .msg {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            pointer-events: none;
+        }
+        h1 {
+            font-weight: 200;
+            font-size: 48px;
+            margin: 0;
+            letter-spacing: 0.5em;
+            text-indent: 0.5em;
+        }
+        p { font-size: 12px; opacity: 0.6; margin-top: 20px; }
+        #timer-display {
+            color: #83eeff;
+            margin-top: 10px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <div>SCORE <span id="score">0</span></div>
+    <div>BEST <span id="best">0</span></div>
+    <div id="timer-display">STABLE: <span id="timer-sec">0</span>s</div>
+</div>
+
+<div class="msg" id="start-msg">
+    <h1>CORE</h1>
+    <p>TOUCH OR CLICK TO START</p>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+    const bestElement = document.getElementById('best');
+    const startMsg = document.getElementById('start-msg');
+    const timerDisplay = document.getElementById('timer-display');
+    const secElement = document.getElementById('timer-sec');
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    
+    let score = 0;
+    let highScore = localStorage.getItem('core_best') || 0;
+    bestElement.innerText = highScore;
+    
+    let gameActive = false;
+    let particles = [];
+    let items = [];
+    let player = { x: canvas.width / 2, y: canvas.height / 2, radius: 10, isInvincible: false };
+    let targetPos = { x: canvas.width / 2, y: canvas.height / 2 };
+    let invincibleTime = 0;
+
+    const updatePos = (e) => {
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        const y = e.touches ? e.touches[0].clientY : e.clientY;
+        targetPos.x = x;
+        targetPos.y = y;
+    };
+    window.addEventListener('mousemove', updatePos);
+    window.addEventListener('touchmove', updatePos);
+    window.addEventListener('mousedown', () => { if(!gameActive) startGame(); });
+    window.addEventListener('touchstart', (e) => { 
+        if(!gameActive) startGame(); 
+        else updatePos(e);
+    });
+
+    function startGame() {
+        gameActive = true;
+        score = 0;
+        particles = [];
+        items = [];
+        invincibleTime = 0;
+        player.isInvincible = false;
+        startMsg.style.display = 'none';
+        animate();
+    }
+
+    class Particle {
+        constructor() { this.init(); }
+        init() {
+            const edge = Math.floor(Math.random() * 4);
+            if (edge === 0) { this.x = Math.random() * canvas.width; this.y = -20; }
+            else if (edge === 1) { this.x = Math.random() * canvas.width; this.y = canvas.height + 20; }
+            else if (edge === 2) { this.x = -20; this.y = Math.random() * canvas.height; }
+            else { this.x = canvas.width + 20; this.y = Math.random() * canvas.height; }
+
+            this.radius = Math.random() * 4 + 2;
+            const speed = 1.5 + (score / 800);
+            const angle = Math.atan2(player.y - this.y, player.x - this.x);
+            this.vx = Math.cos(angle) * speed * (0.8 + Math.random() * 0.5);
+            this.vy = Math.sin(angle) * speed * (0.8 + Math.random() * 0.5);
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            if (this.x < -60 || this.x > canvas.width + 60 || this.y < -60 || this.y > canvas.height + 60) this.init();
+
+            if (!player.isInvincible) {
+                const dist = Math.hypot(this.x - player.x, this.y - player.y);
+                if (dist < this.radius + player.radius) gameOver();
+            }
+        }
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#7d8091'; // 落ち着いたグレー
+            ctx.fill();
+        }
+    }
+
+    class Item {
+        constructor() {
+            this.x = Math.random() * (canvas.width - 60) + 30;
+            this.y = Math.random() * (canvas.height - 60) + 30;
+            this.radius = 12;
+            this.life = 400;
+        }
+        update() {
+            this.life--;
+            const dist = Math.hypot(this.x - player.x, this.y - player.y);
+            if (dist < this.radius + player.radius) {
+                player.isInvincible = true;
+                invincibleTime = 300;
+                timerDisplay.style.display = 'block';
+                return false;
+            }
+            return this.life > 0;
+        }
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + Math.sin(Date.now()/200)*4, 0, Math.PI * 2);
+            ctx.strokeStyle = '#83eeff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+
+    function gameOver() {
+        gameActive = false;
+        if (score > highScore) {
+            highScore = Math.floor(score);
+            localStorage.setItem('core_best', highScore);
+            bestElement.innerText = highScore;
+        }
+        startMsg.style.display = 'block';
+        startMsg.innerHTML = `<h1>FAIL</h1><p>SCORE ${Math.floor(score)}<br>RETRY</p>`;
+        timerDisplay.style.display = 'none';
+    }
+
+    function animate() {
+        if (!gameActive) return;
+        ctx.fillStyle = '#1a1c2c';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (invincibleTime > 0) {
+            invincibleTime--;
+            secElement.innerText = (invincibleTime / 60).toFixed(1);
+            if (invincibleTime === 0) {
+                player.isInvincible = false;
+                timerDisplay.style.display = 'none';
+            }
+        }
+
+        // プレイヤーの動き（慣性を少し持たせる）
+        player.x += (targetPos.x - player.x) * 0.12;
+        player.y += (targetPos.y - player.y) * 0.12;
+        
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+        if (player.isInvincible) {
+            ctx.fillStyle = (invincibleTime < 90 && Math.floor(invincibleTime/5)%2==0) ? '#f4f4f4' : '#83eeff';
+        } else {
+            ctx.fillStyle = '#f4f4f4';
+        }
+        ctx.fill();
+
+        // 敵とアイテムの更新
+        if (particles.length < 20 + (score / 200)) particles.push(new Particle());
+        particles.forEach(p => { p.update(); p.draw(); });
+
+        if (Math.random() < 0.003 && items.length < 1) items.push(new Item());
+        items = items.filter(item => {
+            const alive = item.update();
+            if (alive) item.draw();
+            return alive;
+        });
+
+        score += 0.5;
+        scoreElement.innerText = Math.floor(score);
+        requestAnimationFrame(animate);
+    }
+</script>
+</body>
+</html>
